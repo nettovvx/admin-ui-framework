@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ ui_title or 'nettovvx Admin' }}{% endblock %}</title>
+  <link rel="stylesheet" href="{{ assets_base_url | default('/assets') }}/styles.css">
+  {% block head_extra %}{% endblock %}
+</head>
+<body data-page="{{ page_id | default('dashboard') }}">
+  <div class="bg-grid"></div>
+  <div class="bg-blur blur-a"></div>
+  <div class="bg-blur blur-b"></div>
+
+  <div class="layout">
+    <aside class="sidebar glass">
+      <div class="brand">
+        <div class="brand-logo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 14c0-6 6-10 15-10-1 9-5 15-11 15-2.6 0-4-1.8-4-5z"></path>
+            <path d="M8 16c2-3 5-5 9-7"></path>
+          </svg>
+        </div>
+        <div>
+          <h1>{{ brand_name | default('nettovvx') }}</h1>
+          <p>{{ brand_subtitle | default('Admin UI Starter') }}</p>
+        </div>
+      </div>
+
+      <nav class="menu">
+        {% for item in nav_items | default([]) %}
+        <a href="{{ item.href }}" class="menu-item {% if nav_section == item.id %}active{% endif %}">
+          {{ item.icon | safe }}
+          <span>{{ item.label }}</span>
+        </a>
+        {% endfor %}
+      </nav>
+
+      <div class="sidebar-foot">
+        {% block sidebar_chips %}
+        <div class="chip" id="ui-chip-status">nettovvx UI: ready</div>
+        {% endblock %}
+
+        {% block sidebar_footer %}
+        {% if user_name %}
+        <div class="row actions-row">
+          <span class="sidebar-user">{{ user_name }}</span>
+          {% if logout_url %}
+          <a class="inline-action" href="{{ logout_url }}">Выйти</a>
+          {% endif %}
+        </div>
+        {% endif %}
+        {% endblock %}
+      </div>
+    </aside>
+
+    <main class="content">
+      {% block topbar %}
+      {% if page_title %}
+      <section class="topbar glass">
+        <div>
+          <h2>{{ page_title }}</h2>
+          {% if page_description %}<p>{{ page_description }}</p>{% endif %}
+        </div>
+      </section>
+      {% endif %}
+      {% endblock %}
+
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.35.4/ace.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="{{ assets_base_url | default('/assets') }}/ui-framework.js"></script>
+  <script>
+    window.addEventListener("DOMContentLoaded", function () {
+      if (!window.AdminUIFramework) return;
+      const config = window.AdminUIFrameworkConfig || {};
+      const ui = window.AdminUIFramework.create(config);
+      window.AdminUIFrameworkInstance = ui;
+      ui.init();
+    });
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

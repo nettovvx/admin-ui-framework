@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "components/cards.html" import shell_card %}
+
+{% block content %}
+<section class="stack">
+  <div class="summary-grid">
+    {{ shell_card('Состояние системы', 'ui-metrics') }}
+    {{ shell_card('Сервисы', 'ui-services') }}
+    {{ shell_card('Healthchecks', 'ui-health') }}
+  </div>
+
+  <article class="card">
+    <div class="row between center wrap">
+      <h3>Управление сервисами</h3>
+      <div class="row wrap">
+        <button id="btn-refresh" class="btn-secondary">Обновить</button>
+        <button id="btn-restart-all" class="btn-warning">Перезапустить все</button>
+        <button id="btn-reboot" class="btn-danger">Перезагрузить хост</button>
+      </div>
+    </div>
+    <div id="ui-service-cards" class="service-grid"></div>
+  </article>
+</section>
+{% endblock %}

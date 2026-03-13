@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="stack">
+  <article class="card">
+    <div class="row between center wrap">
+      <h3>Последняя телеметрия</h3>
+      <button id="btn-refresh-telemetry" class="btn-secondary">Обновить</button>
+    </div>
+    <div id="ui-telemetry" class="zone-grid"></div>
+  </article>
+</section>
+{% endblock %}

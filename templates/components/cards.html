@@ -1,0 +1,30 @@
+{% macro metric(label, value, state='ok') -%}
+<div class="top-stat">
+  <span>{{ label }}</span>
+  <strong class="state-{{ state }}">{{ value }}</strong>
+</div>
+{%- endmacro %}
+
+{% macro status_tag(text, state='ok') -%}
+<span class="status-tag {{ state }}">{{ text }}</span>
+{%- endmacro %}
+
+{% macro shell_card(title, body_id='') -%}
+<article class="card">
+  <h3>{{ title }}</h3>
+  <div{% if body_id %} id="{{ body_id }}"{% endif %}></div>
+</article>
+{%- endmacro %}
+
+{% macro editor(title, editor_id, status_id, save_btn_id, save_label='Сохранить') -%}
+<article class="card">
+  <div class="row between center wrap">
+    <h3>{{ title }}</h3>
+    <div class="row wrap">
+      <span id="{{ status_id }}" class="status-tag">Проверка...</span>
+      <button id="{{ save_btn_id }}" class="btn-secondary">{{ save_label }}</button>
+    </div>
+  </div>
+  <div class="code-editor code-editor-lg" id="{{ editor_id }}"></div>
+</article>
+{%- endmacro %}

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% from "components/cards.html" import editor %}
+
+{% block content %}
+<section class="stack">
+  {{ editor('Конфигурация (JSON)', 'editor-json-config', 'editor-json-status', 'btn-save-json') }}
+  {{ editor('Переменные окружения (.env)', 'editor-env-config', 'editor-env-status', 'btn-save-env') }}
+</section>
+{% endblock %}
