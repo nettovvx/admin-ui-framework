@@ -1,9 +1,60 @@
 {% extends "base.html" %}
-{% from "components/cards.html" import editor %}
+{% from "components/cards.html" import demo_card, status_badge %}
 
 {% block content %}
-<section class="stack">
-  {{ editor('Конфигурация (JSON)', 'editor-json-config', 'editor-json-status', 'btn-save-json') }}
-  {{ editor('Переменные окружения (.env)', 'editor-env-config', 'editor-env-status', 'btn-save-env') }}
+<section class="page-grid page-grid-2">
+  {% call demo_card('Code Editors', '#editor-json-config / #editor-env-config', 'Embedded editors with validation') %}
+  <div class="editor-head" data-code=".editor-head">
+    <span id="editor-json-status" class="status-badge">checking...</span>
+    <button id="btn-save-json" class="btn-soft">Save JSON</button>
+  </div>
+  <div class="code-editor" id="editor-json-config" data-code="#editor-json-config"></div>
+
+  <div class="editor-head" data-code=".editor-head" data-access="editor.env">
+    <span id="editor-env-status" class="status-badge">checking...</span>
+    <button id="btn-save-env" class="btn-soft">Save ENV</button>
+  </div>
+  <div class="code-editor" id="editor-env-config" data-access="editor.env" data-code="#editor-env-config"></div>
+  {% endcall %}
+
+  {% call demo_card('Form Controls', '.field / .switch / .slider', 'Core controls in one visual language') %}
+  <div class="field">
+    <label>Workspace name</label>
+    <input class="text-input" placeholder="admin-ui-demo">
+  </div>
+  <div class="field" data-access="field.billing">
+    <label>Billing email (restricted)</label>
+    <input class="text-input" placeholder="billing@example.com">
+  </div>
+  <div class="switch-row" data-code=".switch-row">
+    <label class="switch">
+      <input type="checkbox" checked>
+      <span></span>
+    </label>
+    <span>Enable experimental widgets</span>
+  </div>
+  <input class="slider" type="range" min="0" max="100" value="42" data-code=".slider">
+  {% endcall %}
+
+  {% call demo_card('Permission Matrix', '#ui-permission-list', 'Current role capabilities in UI') %}
+  <div id="ui-permission-list" class="permission-list" data-code="#ui-permission-list"></div>
+  {% endcall %}
+
+  {% call demo_card('Template Notes', '.code-pill', 'Each block exposes code-level identifiers') %}
+  <p class="muted-text">Every demo section displays code names (<code>#id</code>, <code>.class</code>, <code>data-access</code>) to speed up reuse.</p>
+  <div class="row wrap">
+    {{ status_badge('template stable', 'ok') }}
+    {{ status_badge('access aware', 'ok') }}
+  </div>
+  <div class="field" data-code="window.AdminUIFrameworkConfig.themeColors">
+    <label>Theme colors from code</label>
+    <div class="row wrap">
+      <button class="btn-soft" id="btn-color-default">Default palette</button>
+      <button class="btn-soft" id="btn-color-ocean">Ocean palette</button>
+      <button class="btn-soft" id="btn-color-amber">Amber palette</button>
+    </div>
+    <p class="muted-text"><code>window.AdminUIFrameworkConfig.themeColors = { accent: '#4f8fff', bg: '#eef3fb' }</code></p>
+  </div>
+  {% endcall %}
 </section>
 {% endblock %}

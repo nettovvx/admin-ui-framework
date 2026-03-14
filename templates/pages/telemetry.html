@@ -1,13 +1,27 @@
 {% extends "base.html" %}
+{% from "components/cards.html" import demo_card %}
 
 {% block content %}
-<section class="stack">
-  <article class="card">
-    <div class="row between center wrap">
-      <h3>Последняя телеметрия</h3>
-      <button id="btn-refresh-telemetry" class="btn-secondary">Обновить</button>
-    </div>
-    <div id="ui-telemetry" class="zone-grid"></div>
-  </article>
+<section class="page-grid page-grid-2">
+  {% call demo_card('Line Chart', '#ui-line-chart-canvas', 'Telemetry trend chart (Chart.js, nearest tooltip)') %}
+  <div class="line-chart line-chart-wrap" data-code=".line-chart-wrap">
+    <canvas id="ui-line-chart-canvas" class="line-chart-canvas" data-code="#ui-line-chart-canvas"></canvas>
+  </div>
+  {% endcall %}
+
+  {% call demo_card('Bar Chart', '#ui-bar-chart', 'Distribution and threshold display') %}
+  <div id="ui-bar-chart" class="bar-chart" data-code="#ui-bar-chart"></div>
+  {% endcall %}
+
+  {% call demo_card('Telemetry Feed', '#ui-telemetry-feed', 'Scrollable events with timestamps') %}
+  <div id="ui-telemetry-feed" class="feed-list" data-code="#ui-telemetry-feed"></div>
+  <div class="row wrap">
+    <button class="btn-soft" id="btn-refresh-telemetry">Refresh telemetry</button>
+  </div>
+  {% endcall %}
+
+  {% call demo_card('Abstract Motion Layer', '.ambient-orb', 'Decorative animation compatible with all pages') %}
+  <p class="muted-text">Background animation and reveal transitions are reusable for both admin and user dashboards.</p>
+  {% endcall %}
 </section>
 {% endblock %}

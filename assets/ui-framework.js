@@ -1,6 +1,8 @@
 (function () {
   const DEFAULTS = {
-    assetsBaseUrl: "/assets",
+    role: "viewer",
+    theme: "light",
+    themeColors: {},
     endpoints: {
       overview: "/api/ui/overview",
       services: "/api/ui/services",
@@ -11,28 +13,11 @@
       configEnv: "/api/ui/config/env",
       restartAll: "/api/ui/actions/restart-all",
       rebootHost: "/api/ui/actions/reboot-host"
-    },
-    selectors: {
-      metrics: "ui-metrics",
-      services: "ui-services",
-      health: "ui-health",
-      serviceCards: "ui-service-cards",
-      entities: "ui-entities",
-      telemetry: "ui-telemetry",
-      editorJson: "editor-json-config",
-      editorJsonStatus: "editor-json-status",
-      editorEnv: "editor-env-config",
-      editorEnvStatus: "editor-env-status"
     }
   };
 
   function byId(id) {
     return document.getElementById(id);
-  }
-
-  function setText(id, value) {
-    const node = byId(id);
-    if (node) node.textContent = value;
   }
 
   function escapeHtml(value) {
@@ -44,16 +29,11 @@
       .replaceAll("'", "&#39;");
   }
 
-  function formatTimestamp(value) {
-    if (!value) return "-";
-    return String(value).replace("T", " ").replace("Z", "");
-  }
-
-  function statusClass(value) {
-    const raw = String(value || "").toLowerCase();
-    if (["ok", "running", "active", "healthy", "up"].includes(raw)) return "ok";
-    if (["warn", "warning", "degraded"].includes(raw)) return "warn";
-    return "bad";
+  function trendClass(value) {
+    const raw = String(value || "").trim();
+    if (raw.startsWith("+")) return "up";
+    if (raw.startsWith("-")) return "down";
+    return "flat";
   }
 
   function toast(message, isError) {
@@ -68,50 +48,31 @@
       box.classList.remove("show");
       setTimeout(function () {
         box.remove();
-      }, 260);
+      }, 220);
     }, 2200);
   }
 
-  async function callApi(url, options) {
-    const response = await fetch(url, {
-      headers: {
-        "Content-Type": "application/json"
-      },
-      ...(options || {})
-    });
-
-    if (!response.ok) {
-      const body = await response.text();
-      throw new Error(body || `HTTP ${response.status}`);
-    }
-
-    const contentType = response.headers.get("content-type") || "";
-    if (contentType.includes("application/json")) return response.json();
-    return response.text();
-  }
-
   function mergeConfig(userConfig) {
-    const merged = {
+    return {
       ...DEFAULTS,
       ...(userConfig || {}),
       endpoints: {
         ...DEFAULTS.endpoints,
         ...((userConfig && userConfig.endpoints) || {})
       },
-      selectors: {
-        ...DEFAULTS.selectors,
-        ...((userConfig && userConfig.selectors) || {})
+      themeColors: {
+        ...((window.AdminUIThemeColors && typeof window.AdminUIThemeColors === "object") ? window.AdminUIThemeColors : {}),
+        ...((userConfig && userConfig.themeColors) || {})
       }
     };
-    return merged;
   }
 
   function validateJsonSource(text) {
     try {
       JSON.parse(text);
-      return { ok: true, message: "JSON валиден" };
+      return { ok: true, message: "json valid" };
     } catch (error) {
-      return { ok: false, message: `JSON.parse: ${error.message}` };
+      return { ok: false, message: `json parse: ${error.message}` };
     }
   }
 
@@ -121,31 +82,29 @@
       const row = lines[i].trim();
       if (!row || row.startsWith("#")) continue;
       if (!row.includes("=")) {
-        return { ok: false, message: `Строка ${i + 1}: нет '='` };
+        return { ok: false, message: `line ${i + 1}: missing '='` };
       }
       const key = row.split("=", 1)[0].trim();
       if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
-        return { ok: false, message: `Строка ${i + 1}: неверный ключ` };
+        return { ok: false, message: `line ${i + 1}: invalid key` };
       }
     }
-    return { ok: true, message: "ENV валиден" };
+    return { ok: true, message: "env valid" };
   }
 
   function createAceEditor(nodeId, mode) {
     if (!window.ace) return null;
     const node = byId(nodeId);
     if (!node) return null;
-
     const editor = window.ace.edit(nodeId, {
       mode: mode === "env" ? "ace/mode/sh" : "ace/mode/json",
-      theme: "ace/theme/textmate",
+      theme: document.documentElement.getAttribute("data-theme") === "dark" ? "ace/theme/monokai" : "ace/theme/textmate",
       fontSize: 13,
       showPrintMargin: false,
       tabSize: 2,
       useSoftTabs: true,
-      wrap: false
+      wrap: true
     });
-
     editor.session.setUseWorker(false);
     return editor;
   }
@@ -154,35 +113,133 @@
     constructor(config) {
       this.config = mergeConfig(config);
       this.editors = new Map();
+      this.access = window.AdminUIAccess || {};
+      this.currentTheme = "light";
+      this.lineChart = null;
     }
 
-    async init() {
-      this.bindButtons();
-      await Promise.all([
-        this.loadOverview(),
-        this.loadServices(),
-        this.loadHealth(),
-        this.loadEntities(),
-        this.loadTelemetry(),
-        this.loadEditors()
-      ]);
+    withRole(url) {
+      const target = new URL(url, window.location.origin);
+      target.searchParams.set("as", this.config.role || "viewer");
+      return `${target.pathname}${target.search}`;
+    }
+
+    async callApi(url, options) {
+      const response = await fetch(this.withRole(url), {
+        headers: { "Content-Type": "application/json" },
+        ...(options || {})
+      });
+      if (!response.ok) {
+        const body = await response.text();
+        throw new Error(body || `HTTP ${response.status}`);
+      }
+      const type = response.headers.get("content-type") || "";
+      return type.includes("application/json") ? response.json() : response.text();
+    }
+
+    applyAccess() {
+      document.querySelectorAll("[data-access]").forEach((node) => {
+        const key = node.getAttribute("data-access");
+        const allowed = Boolean(this.access[key]);
+        if (!allowed) {
+          node.setAttribute("data-hidden-by-access", "1");
+        }
+      });
+    }
+
+    normalizeCssVarName(key) {
+      if (!key) return null;
+      if (key.startsWith("--")) return key;
+      return `--${String(key).replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`)}`;
+    }
+
+    applyThemeColors(colors) {
+      if (!colors || typeof colors !== "object") return;
+      const root = document.documentElement;
+      Object.entries(colors).forEach(([key, value]) => {
+        if (value == null || value === "") return;
+        const cssVar = this.normalizeCssVarName(String(key));
+        if (!cssVar) return;
+        root.style.setProperty(cssVar, String(value));
+      });
+    }
+
+    setTheme(theme) {
+      const mode = theme === "dark" ? "dark" : "light";
+      this.currentTheme = mode;
+      document.documentElement.setAttribute("data-theme", mode);
+      try {
+        localStorage.setItem("admin-ui-theme", mode);
+      } catch (error) {
+        // ignore localStorage failures
+      }
+
+      const btn = byId("btn-theme-toggle");
+      if (btn) {
+        btn.textContent = `theme: ${mode}`;
+      }
+
+      const aceTheme = mode === "dark" ? "ace/theme/monokai" : "ace/theme/textmate";
+      this.editors.forEach((editor) => {
+        editor.setTheme(aceTheme);
+      });
+
+      if (this.lineChart) {
+        const isDark = mode === "dark";
+        const axis = isDark ? "#9eb2d3" : "#5f7198";
+        const grid = isDark ? "rgba(120,147,190,0.22)" : "#dce5f7";
+        const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#357fff";
+        this.lineChart.options.scales.x.ticks.color = axis;
+        this.lineChart.options.scales.y.ticks.color = axis;
+        this.lineChart.options.scales.x.grid.color = grid;
+        this.lineChart.options.scales.y.grid.color = grid;
+        this.lineChart.data.datasets[0].borderColor = accent;
+        this.lineChart.data.datasets[0].pointBorderColor = accent;
+        this.lineChart.data.datasets[0].pointBackgroundColor = accent;
+        this.lineChart.update();
+      }
+    }
+
+    initTheme() {
+      let theme = "light";
+      try {
+        theme = localStorage.getItem("admin-ui-theme") || this.config.theme || "light";
+      } catch (error) {
+        theme = this.config.theme || "light";
+      }
+      this.setTheme(theme);
+      this.applyThemeColors(this.config.themeColors);
+
+      const toggle = byId("btn-theme-toggle");
+      if (toggle) {
+        toggle.addEventListener("click", () => {
+          this.setTheme(this.currentTheme === "dark" ? "light" : "dark");
+        });
+      }
     }
 
     bindButtons() {
+      const toastBtn = byId("btn-toast-demo");
+      if (toastBtn) {
+        toastBtn.addEventListener("click", () => {
+          toast("Demo toast: component .toast");
+        });
+      }
+
       const refreshBtn = byId("btn-refresh");
       if (refreshBtn) {
         refreshBtn.addEventListener("click", async () => {
           await Promise.all([this.loadOverview(), this.loadServices(), this.loadHealth()]);
-          toast("Данные обновлены");
+          toast("Dashboard updated");
         });
       }
 
-      const restartAllBtn = byId("btn-restart-all");
-      if (restartAllBtn) {
-        restartAllBtn.addEventListener("click", async () => {
+      const restartBtn = byId("btn-restart-all");
+      if (restartBtn) {
+        restartBtn.addEventListener("click", async () => {
           try {
-            await callApi(this.config.endpoints.restartAll, { method: "POST" });
-            toast("Запрошен перезапуск сервисов");
+            await this.callApi(this.config.endpoints.restartAll, { method: "POST" });
+            toast("Restart requested");
           } catch (error) {
             toast(error.message, true);
           }
@@ -193,8 +250,8 @@
       if (rebootBtn) {
         rebootBtn.addEventListener("click", async () => {
           try {
-            await callApi(this.config.endpoints.rebootHost, { method: "POST" });
-            toast("Запрошена перезагрузка устройства");
+            await this.callApi(this.config.endpoints.rebootHost, { method: "POST" });
+            toast("Reboot requested");
           } catch (error) {
             toast(error.message, true);
           }
@@ -205,26 +262,25 @@
       if (refreshTelemetryBtn) {
         refreshTelemetryBtn.addEventListener("click", async () => {
           await this.loadTelemetry();
-          toast("Телеметрия обновлена");
+          toast("Telemetry refreshed");
         });
       }
 
       const saveJsonBtn = byId("btn-save-json");
       if (saveJsonBtn) {
         saveJsonBtn.addEventListener("click", async () => {
-          const editor = this.editors.get(this.config.selectors.editorJson);
+          const editor = this.editors.get("editor-json-config");
           if (!editor) return;
-          const payload = editor.getValue();
-          const validation = validateJsonSource(payload);
-          this.renderEditorStatus(this.config.selectors.editorJsonStatus, validation);
-          if (!validation.ok) return;
-
+          const content = editor.getValue();
+          const check = validateJsonSource(content);
+          this.renderStatus("editor-json-status", check);
+          if (!check.ok) return;
           try {
-            await callApi(this.config.endpoints.configJson, {
+            await this.callApi(this.config.endpoints.configJson, {
               method: "PUT",
-              body: JSON.stringify({ content: payload })
+              body: JSON.stringify({ content })
             });
-            toast("JSON конфиг сохранен");
+            toast("JSON config saved");
           } catch (error) {
             toast(error.message, true);
           }
@@ -234,189 +290,340 @@
       const saveEnvBtn = byId("btn-save-env");
       if (saveEnvBtn) {
         saveEnvBtn.addEventListener("click", async () => {
-          const editor = this.editors.get(this.config.selectors.editorEnv);
+          const editor = this.editors.get("editor-env-config");
           if (!editor) return;
-          const payload = editor.getValue();
-          const validation = validateEnvSource(payload);
-          this.renderEditorStatus(this.config.selectors.editorEnvStatus, validation);
-          if (!validation.ok) return;
-
+          const content = editor.getValue();
+          const check = validateEnvSource(content);
+          this.renderStatus("editor-env-status", check);
+          if (!check.ok) return;
           try {
-            await callApi(this.config.endpoints.configEnv, {
+            await this.callApi(this.config.endpoints.configEnv, {
               method: "PUT",
-              body: JSON.stringify({ content: payload })
+              body: JSON.stringify({ content })
             });
-            toast("ENV конфиг сохранен");
+            toast("ENV config saved");
           } catch (error) {
             toast(error.message, true);
           }
         });
       }
+
+      const colorDefaultBtn = byId("btn-color-default");
+      if (colorDefaultBtn) {
+        colorDefaultBtn.addEventListener("click", () => {
+          this.applyThemeColors({
+            accent: this.currentTheme === "dark" ? "#62a0ff" : "#2f7cff",
+            bg: this.currentTheme === "dark" ? "#10141d" : "#eef3fb",
+            text: this.currentTheme === "dark" ? "#e7edf9" : "#1f2b46"
+          });
+          toast("Default palette applied");
+        });
+      }
+
+      const colorOceanBtn = byId("btn-color-ocean");
+      if (colorOceanBtn) {
+        colorOceanBtn.addEventListener("click", () => {
+          this.applyThemeColors({
+            accent: "#2e9fff",
+            accentSoft: this.currentTheme === "dark" ? "#22425d" : "#d9f0ff",
+            line: this.currentTheme === "dark" ? "#2c4f69" : "#bdd9ef"
+          });
+          toast("Ocean palette applied");
+        });
+      }
+
+      const colorAmberBtn = byId("btn-color-amber");
+      if (colorAmberBtn) {
+        colorAmberBtn.addEventListener("click", () => {
+          this.applyThemeColors({
+            accent: "#e09b2d",
+            accentSoft: this.currentTheme === "dark" ? "#4b3b26" : "#fff2d9",
+            line: this.currentTheme === "dark" ? "#635036" : "#ead3a8"
+          });
+          toast("Amber palette applied");
+        });
+      }
     }
 
-    renderEditorStatus(id, result) {
-      const target = byId(id);
+    renderStatus(id, result) {
+      const node = byId(id);
+      if (!node) return;
+      node.textContent = result.message;
+      node.classList.remove("ok", "warn", "bad");
+      node.classList.add(result.ok ? "ok" : "bad");
+    }
+
+    renderRings() {
+      document.querySelectorAll(".progress-ring[data-value]").forEach((node) => {
+        const value = Number(node.getAttribute("data-value") || "0");
+        node.style.setProperty("--value", String(Math.max(0, Math.min(100, value))));
+      });
+    }
+
+    renderPermissionList() {
+      const target = byId("ui-permission-list");
       if (!target) return;
-      target.textContent = result.message;
-      target.classList.remove("ok", "error");
-      target.classList.add(result.ok ? "ok" : "error");
+      const keys = Object.keys(this.access).sort();
+      target.innerHTML = keys
+        .map((key) => {
+          const yes = this.access[key] ? "allowed" : "denied";
+          const cls = this.access[key] ? "ok" : "bad";
+          return `<div class="permission-item"><code>${escapeHtml(key)}</code><span class="status-badge ${cls}">${yes}</span></div>`;
+        })
+        .join("");
+    }
+
+    renderLineChart(series, options) {
+      const canvas = byId("ui-line-chart-canvas");
+      if (!canvas || !window.Chart) return;
+      const opts = options || {};
+      const yUnit = opts.yUnit || "";
+      const xUnit = opts.xUnit || "";
+      const xTitle = opts.xTitle || "";
+      const xLabels = Array.isArray(opts.xLabels) ? opts.xLabels : [];
+      const labels = series.map((_, index) => {
+        if (xLabels[index]) return xLabels[index];
+        return xUnit ? `${index + 1}${xUnit}` : String(index + 1);
+      });
+
+      const isDark = this.currentTheme === "dark";
+      const axis = isDark ? "#9eb2d3" : "#5f7198";
+      const grid = isDark ? "rgba(120,147,190,0.22)" : "#dce5f7";
+      const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#357fff";
+
+      if (this.lineChart) {
+        this.lineChart.destroy();
+      }
+
+      this.lineChart = new window.Chart(canvas.getContext("2d"), {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            {
+              data: series,
+              borderColor: accent,
+              borderWidth: 2.5,
+              pointRadius: 3,
+              pointHoverRadius: 5,
+              pointBorderWidth: 1.5,
+              pointBackgroundColor: accent,
+              pointBorderColor: accent,
+              tension: 0.34,
+              fill: true,
+              backgroundColor: isDark ? "rgba(98,160,255,0.15)" : "rgba(53,127,255,0.14)"
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: {
+            mode: "nearest",
+            intersect: false,
+            axis: "x"
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              enabled: true,
+              displayColors: false,
+              callbacks: {
+                title: function (items) {
+                  return items && items[0] ? String(items[0].label) : "";
+                },
+                label: function (item) {
+                  const value = item.parsed.y;
+                  return `${value}${yUnit}`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: grid, drawBorder: false },
+              ticks: {
+                color: axis,
+                autoSkip: true,
+                maxRotation: 0,
+                minRotation: 0,
+                maxTicksLimit: 8
+              },
+              title: {
+                display: Boolean(xTitle),
+                text: xTitle,
+                color: axis
+              }
+            },
+            y: {
+              grid: { color: grid, drawBorder: false },
+              ticks: {
+                color: axis,
+                callback: function (value) {
+                  return `${value}${yUnit}`;
+                }
+              },
+              title: {
+                display: Boolean(yUnit),
+                text: yUnit ? `Y (${yUnit})` : "",
+                color: axis
+              }
+            }
+          }
+        }
+      });
+    }
+
+    renderBarChart(rows) {
+      const target = byId("ui-bar-chart");
+      if (!target) return;
+      target.innerHTML = rows
+        .map((row) => {
+          return `<div class="bar-row"><span>${escapeHtml(row.label)}</span><div class="bar-track"><div class="bar-fill" style="width:${row.value}%"></div></div><strong>${row.value}%</strong></div>`;
+        })
+        .join("");
     }
 
     async loadOverview() {
-      const target = byId(this.config.selectors.metrics);
+      const target = byId("ui-metrics-grid");
       if (!target) return;
-
       try {
-        const data = await callApi(this.config.endpoints.overview);
-        const rows = Object.entries(data.metrics || {});
-        target.innerHTML = rows.length
-          ? rows.map(([key, value]) => `<div class="top-stat"><span>${escapeHtml(key)}</span><strong>${escapeHtml(value)}</strong></div>`).join("")
-          : "<p class='hint'>Нет данных</p>";
+        const data = await this.callApi(this.config.endpoints.overview);
+        const metrics = data.metrics || {};
+        target.innerHTML = Object.entries(metrics)
+          .map(([k, v]) => `<div class="stat-item"><span>${escapeHtml(k)}</span><strong>${escapeHtml(v.value)}</strong><em class="trend ${trendClass(v.trend)}">${escapeHtml(v.trend || "")}</em></div>`)
+          .join("");
       } catch (error) {
-        target.innerHTML = `<p class='state-bad'>${escapeHtml(error.message)}</p>`;
+        target.innerHTML = `<div class="notice warn">${escapeHtml(error.message)}</div>`;
       }
     }
 
     async loadServices() {
-      const shortTarget = byId(this.config.selectors.services);
-      const cardsTarget = byId(this.config.selectors.serviceCards);
-      if (!shortTarget && !cardsTarget) return;
-
+      const target = byId("ui-services-table");
+      if (!target) return;
       try {
-        const data = await callApi(this.config.endpoints.services);
-        const items = data.services || [];
-
-        if (shortTarget) {
-          shortTarget.innerHTML = items.length
-            ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Сервис</th><th>Статус</th></tr></thead><tbody>${items
-                .map((row) => {
-                  const sClass = statusClass(row.status);
-                  return `<tr><td>${escapeHtml(row.name || "-")}</td><td><span class="table-status ${sClass}">${escapeHtml(row.status || "unknown")}</span></td></tr>`;
-                })
-                .join("")}</tbody></table></div>`
-            : "<p class='hint'>Нет сервисов</p>";
-        }
-
-        if (cardsTarget) {
-          cardsTarget.innerHTML = items.length
-            ? items
-                .map((row) => {
-                  const sClass = statusClass(row.status);
-                  return `<div class='device-card'><div class='row'><strong>${escapeHtml(row.name || "-")}</strong><span class='table-status ${sClass}'>${escapeHtml(row.status || "unknown")}</span></div></div>`;
-                })
-                .join("")
-            : "<p class='hint'>Нет сервисов</p>";
-        }
+        const data = await this.callApi(this.config.endpoints.services);
+        const rows = data.services || [];
+        target.innerHTML = `<table class="data-table"><thead><tr><th>Service</th><th>Status</th><th>Version</th></tr></thead><tbody>${rows
+          .map((row) => {
+            const cls = row.status === "ok" ? "ok" : row.status === "warn" ? "warn" : "bad";
+            return `<tr><td>${escapeHtml(row.name)}</td><td><span class="status-badge ${cls}">${escapeHtml(row.status)}</span></td><td>${escapeHtml(row.version)}</td></tr>`;
+          })
+          .join("")}</tbody></table>`;
       } catch (error) {
-        if (shortTarget) shortTarget.innerHTML = `<p class='state-bad'>${escapeHtml(error.message)}</p>`;
-        if (cardsTarget) cardsTarget.innerHTML = `<p class='state-bad'>${escapeHtml(error.message)}</p>`;
+        target.innerHTML = `<div class="notice warn">${escapeHtml(error.message)}</div>`;
       }
     }
 
     async loadHealth() {
-      const target = byId(this.config.selectors.health);
+      const target = byId("ui-health-list");
       if (!target) return;
-
       try {
-        const data = await callApi(this.config.endpoints.health);
+        const data = await this.callApi(this.config.endpoints.health);
         const checks = data.checks || [];
-        target.innerHTML = checks.length
-          ? checks
-              .map((row) => {
-                const sClass = statusClass(row.status);
-                return `<div class='device-card'><div class='row'><strong>${escapeHtml(row.name || "-")}</strong><span class='table-status ${sClass}'>${escapeHtml(row.status || "unknown")}</span></div><div class='meta'>${escapeHtml(row.message || "")}</div></div>`;
-              })
-              .join("")
-          : "<p class='hint'>Нет healthcheck данных</p>";
+        target.innerHTML = checks
+          .map((check) => {
+            const cls = check.status === "ok" ? "ok" : check.status === "warn" ? "warn" : "bad";
+            return `<div class="tile-row"><span>${escapeHtml(check.name)}</span><span class="status-badge ${cls}">${escapeHtml(check.status)}</span></div>`;
+          })
+          .join("");
       } catch (error) {
-        target.innerHTML = `<p class='state-bad'>${escapeHtml(error.message)}</p>`;
+        target.innerHTML = `<div class="notice warn">${escapeHtml(error.message)}</div>`;
       }
     }
 
     async loadEntities() {
-      const target = byId(this.config.selectors.entities);
+      const target = byId("ui-entities-grid");
       if (!target) return;
-
       try {
-        const data = await callApi(this.config.endpoints.entities);
+        const data = await this.callApi(this.config.endpoints.entities);
         const items = data.entities || [];
-        target.innerHTML = items.length
-          ? items
-              .map((item) => {
-                const meta = item.meta || {};
-                const metaRows = Object.entries(meta)
-                  .map(([k, v]) => `<span class='zone-stat'>${escapeHtml(k)}: ${escapeHtml(v)}</span>`)
-                  .join("");
-                return `<article class='zone-block'><div class='zone-head'><div class='zone-title'>${escapeHtml(item.name || "-")}</div><span class='meta'>${escapeHtml(item.type || "item")}</span></div><div class='zone-stats'>${metaRows}</div></article>`;
-              })
-              .join("")
-          : "<p class='hint'>Сущности не найдены</p>";
+        target.innerHTML = items
+          .map((item) => `<article class="entity-card"><h4>${escapeHtml(item.name)}</h4><p>type: ${escapeHtml(item.type)}</p><p>devices: ${escapeHtml(item.devices)}</p></article>`)
+          .join("");
       } catch (error) {
-        target.innerHTML = `<p class='state-bad'>${escapeHtml(error.message)}</p>`;
+        target.innerHTML = `<div class="notice warn">${escapeHtml(error.message)}</div>`;
       }
     }
 
     async loadTelemetry() {
-      const target = byId(this.config.selectors.telemetry);
-      if (!target) return;
-
       try {
-        const data = await callApi(this.config.endpoints.telemetry);
-        const records = data.records || [];
-        target.innerHTML = records.length
-          ? records
-              .map((item) => {
-                const values = Object.entries(item.values || {})
-                  .map(([k, v]) => `<div class='telemetry-micro'><span class='k'>${escapeHtml(k)}</span><strong>${escapeHtml(v)}</strong></div>`)
-                  .join("");
-                return `<article class='zone-block'><div class='zone-head'><div class='zone-title'>${escapeHtml(item.name || "-" )}</div><span class='meta'>${formatTimestamp(item.timestamp)}</span></div><div class='telemetry-micro-grid'>${values || "<div class='hint'>Нет значений</div>"}</div></article>`;
-              })
-              .join("")
-          : "<p class='hint'>Телеметрия отсутствует</p>";
+        const data = await this.callApi(this.config.endpoints.telemetry);
+        const feed = byId("ui-telemetry-feed");
+        if (feed) {
+          const events = data.events || [];
+          feed.innerHTML = events
+            .map((row) => `<div class="feed-item"><time>${escapeHtml(row.time)}</time>${escapeHtml(row.message)}</div>`)
+            .join("");
+        }
+
+        this.renderLineChart(data.series || [40, 52, 36, 66, 72, 58, 80], {
+          yUnit: data.y_unit || "%",
+          xUnit: data.x_unit || "",
+          xTitle: data.x_title || "",
+          xLabels: data.x_labels || []
+        });
+        this.renderBarChart(data.bars || []);
       } catch (error) {
-        target.innerHTML = `<p class='state-bad'>${escapeHtml(error.message)}</p>`;
+        const feed = byId("ui-telemetry-feed");
+        if (feed) {
+          feed.innerHTML = `<div class="notice warn">${escapeHtml(error.message)}</div>`;
+        }
       }
     }
 
     async loadEditors() {
-      const jsonId = this.config.selectors.editorJson;
-      const envId = this.config.selectors.editorEnv;
-
-      const jsonEditor = createAceEditor(jsonId, "json");
+      const jsonEditor = createAceEditor("editor-json-config", "json");
       if (jsonEditor) {
-        this.editors.set(jsonId, jsonEditor);
+        this.editors.set("editor-json-config", jsonEditor);
         jsonEditor.session.on("change", () => {
-          this.renderEditorStatus(this.config.selectors.editorJsonStatus, validateJsonSource(jsonEditor.getValue()));
+          this.renderStatus("editor-json-status", validateJsonSource(jsonEditor.getValue()));
         });
       }
 
-      const envEditor = createAceEditor(envId, "env");
+      const envEditor = createAceEditor("editor-env-config", "env");
       if (envEditor) {
-        this.editors.set(envId, envEditor);
+        this.editors.set("editor-env-config", envEditor);
         envEditor.session.on("change", () => {
-          this.renderEditorStatus(this.config.selectors.editorEnvStatus, validateEnvSource(envEditor.getValue()));
+          this.renderStatus("editor-env-status", validateEnvSource(envEditor.getValue()));
         });
       }
 
       if (jsonEditor) {
         try {
-          const jsonData = await callApi(this.config.endpoints.configJson);
+          const jsonData = await this.callApi(this.config.endpoints.configJson);
           jsonEditor.setValue(jsonData.content || "{}", -1);
-          this.renderEditorStatus(this.config.selectors.editorJsonStatus, validateJsonSource(jsonEditor.getValue()));
+          this.renderStatus("editor-json-status", validateJsonSource(jsonEditor.getValue()));
         } catch (error) {
-          this.renderEditorStatus(this.config.selectors.editorJsonStatus, { ok: false, message: error.message });
+          this.renderStatus("editor-json-status", { ok: false, message: error.message });
         }
       }
 
       if (envEditor) {
         try {
-          const envData = await callApi(this.config.endpoints.configEnv);
+          const envData = await this.callApi(this.config.endpoints.configEnv);
           envEditor.setValue(envData.content || "", -1);
-          this.renderEditorStatus(this.config.selectors.editorEnvStatus, validateEnvSource(envEditor.getValue()));
+          this.renderStatus("editor-env-status", validateEnvSource(envEditor.getValue()));
         } catch (error) {
-          this.renderEditorStatus(this.config.selectors.editorEnvStatus, { ok: false, message: error.message });
+          this.renderStatus("editor-env-status", { ok: false, message: error.message });
         }
       }
+    }
+
+    async init() {
+      this.applyAccess();
+      this.initTheme();
+      this.bindButtons();
+      this.renderRings();
+      this.renderPermissionList();
+      await Promise.all([
+        this.loadOverview(),
+        this.loadServices(),
+        this.loadHealth(),
+        this.loadEntities(),
+        this.loadTelemetry(),
+        this.loadEditors()
+      ]);
     }
   }
 
@@ -425,6 +632,10 @@
       return new UIFramework(config);
     },
     validateJsonSource,
-    validateEnvSource
+    validateEnvSource,
+    applyThemeColors: function (colors) {
+      const ui = new UIFramework({});
+      ui.applyThemeColors(colors || {});
+    }
   };
 })();

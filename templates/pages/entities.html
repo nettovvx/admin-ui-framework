@@ -1,13 +1,63 @@
 {% extends "base.html" %}
+{% from "components/cards.html" import demo_card, status_badge %}
 
 {% block content %}
-<section class="stack">
-  <article class="card">
-    <div class="row between center wrap">
-      <h3>Сущности проекта</h3>
-      <button id="btn-create-entity" class="btn-secondary">Создать</button>
-    </div>
-    <div id="ui-entities" class="zone-grid"></div>
-  </article>
+<section class="page-grid page-grid-2">
+  {% call demo_card('Entity Cards', '#ui-entities-grid', 'Reusable cards for admin/user catalogs') %}
+  <div id="ui-entities-grid" class="entity-grid" data-code="#ui-entities-grid"></div>
+  {% endcall %}
+
+  {% call demo_card('Indicators', '.progress-ring / .status-badge', 'Compact visuals for KPIs') %}
+  <div class="row wrap" data-code=".progress-ring">
+    <div class="progress-ring" data-value="74"><span>74%</span><small>CPU</small></div>
+    <div class="progress-ring" data-value="61"><span>61%</span><small>RAM</small></div>
+    <div class="progress-ring" data-value="88"><span>88%</span><small>Disk</small></div>
+  </div>
+  <div class="row wrap">
+    {{ status_badge('stable', 'ok') }}
+    {{ status_badge('degraded', 'warn') }}
+    {{ status_badge('offline', 'bad') }}
+  </div>
+  {% endcall %}
+
+  {% call demo_card('Data Table', '.table-shell', 'Tabular view with role-gated fields') %}
+  <div class="table-shell" data-code=".table-shell">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Entity</th>
+          <th>Status</th>
+          <th data-access="field.cost">Monthly cost</th>
+          <th>Updated</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Zone Alpha</td>
+          <td><span class="dot ok"></span>online</td>
+          <td data-access="field.cost">$420</td>
+          <td>5m ago</td>
+        </tr>
+        <tr>
+          <td>Zone Beta</td>
+          <td><span class="dot warn"></span>warning</td>
+          <td data-access="field.cost">$310</td>
+          <td>11m ago</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  {% endcall %}
+
+  {% call demo_card('Access Marker', 'data-access="field.secret_notes"', 'Field visible only for privileged roles') %}
+  <div class="field" data-code=".field">
+    <label>Public note</label>
+    <input class="text-input" value="Visible for all roles" readonly>
+  </div>
+  <div class="field" data-access="field.secret_notes" data-code="data-access=field.secret_notes">
+    <label>Secret note</label>
+    <input class="text-input" value="Only admin sees this field" readonly>
+  </div>
+  {% endcall %}
 </section>
 {% endblock %}

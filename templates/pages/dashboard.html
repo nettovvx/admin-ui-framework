@@ -1,24 +1,56 @@
 {% extends "base.html" %}
-{% from "components/cards.html" import shell_card %}
+{% from "components/cards.html" import demo_card, stat_item, status_badge %}
 
 {% block content %}
-<section class="stack">
-  <div class="summary-grid">
-    {{ shell_card('Состояние системы', 'ui-metrics') }}
-    {{ shell_card('Сервисы', 'ui-services') }}
-    {{ shell_card('Healthchecks', 'ui-health') }}
+<section class="page-grid page-grid-2">
+  {% call demo_card('Templates + Cards', 'templates/pages/dashboard.html', 'Core shells and adaptive cards') %}
+  <div class="stat-grid" id="ui-metrics-grid" data-code="#ui-metrics-grid">
+    {{ stat_item('Requests', '12.4k', '+3.4%') }}
+    {{ stat_item('Active users', '982', '+1.1%') }}
+    {{ stat_item('Errors', '0.12%', '-0.03%') }}
+    {{ stat_item('Latency p95', '164ms', '-12ms') }}
   </div>
+  {% endcall %}
 
-  <article class="card">
-    <div class="row between center wrap">
-      <h3>Управление сервисами</h3>
-      <div class="row wrap">
-        <button id="btn-refresh" class="btn-secondary">Обновить</button>
-        <button id="btn-restart-all" class="btn-warning">Перезапустить все</button>
-        <button id="btn-reboot" class="btn-danger">Перезагрузить хост</button>
-      </div>
-    </div>
-    <div id="ui-service-cards" class="service-grid"></div>
-  </article>
+  {% call demo_card('Controls + Actions', '.btn-primary / .segmented', 'Animated controls for admin and user panels') %}
+  <div class="row wrap" data-code=".row.wrap">
+    <button class="btn-primary" id="btn-refresh">Refresh</button>
+    <button class="btn-soft" id="btn-restart-all" data-access="action.restart">Restart services</button>
+    <button class="btn-danger" id="btn-reboot" data-access="action.reboot">Reboot host</button>
+  </div>
+  <div class="segmented" data-code=".segmented">
+    <button class="active">Live</button>
+    <button>Staging</button>
+    <button>Archive</button>
+  </div>
+  {% endcall %}
+
+  {% call demo_card('Notifications', '.notice / .toast', 'Inline notices and floating toasts') %}
+  <div class="notice-stack" id="ui-notice-stack" data-code="#ui-notice-stack">
+    <div class="notice ok">System status stream online</div>
+    <div class="notice warn">1 service has delayed healthcheck</div>
+  </div>
+  <div class="row wrap">
+    <span class="tag">{{ icon('common/bell', size=14) }}<code>icon('common/bell')</code></span>
+    <span class="tag">{{ icon('server/server', size=14) }}<code>icon('server/server')</code></span>
+    <span class="tag">{{ icon('user/user-round', size=14) }}<code>icon('user/user-round')</code></span>
+  </div>
+  <div class="row wrap">
+    <button class="btn-soft" id="btn-toast-demo">Trigger toast</button>
+  </div>
+  {% endcall %}
+
+  {% call demo_card('Service List', '#ui-services-table', 'Table pattern for operations pages') %}
+  <div id="ui-services-table" class="table-shell" data-code="#ui-services-table"></div>
+  {% endcall %}
+</section>
+
+<section class="page-grid page-grid-1">
+  {% call demo_card('Health Indicators', '#ui-health-list / .status-badge', 'Status chips and cards') %}
+  <div id="ui-health-list" class="tile-list" data-code="#ui-health-list">
+    <div class="tile-row"><span>API Gateway</span>{{ status_badge('ok', 'ok') }}</div>
+    <div class="tile-row"><span>Worker Queue</span>{{ status_badge('warn', 'warn') }}</div>
+  </div>
+  {% endcall %}
 </section>
 {% endblock %}

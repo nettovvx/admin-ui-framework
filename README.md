@@ -62,3 +62,64 @@ uvicorn fastapi_integration:app --reload --port 8090
 ```
 
 Открой `http://127.0.0.1:8090`.
+
+## Lucide icon base (local)
+
+The project now includes a curated local icon set:
+- `assets/icons/lucide/pc`
+- `assets/icons/lucide/server`
+- `assets/icons/lucide/user`
+- `assets/icons/lucide/common`
+- index: `assets/icons/lucide/icon-set.json`
+
+In templates, use the Jinja helper:
+
+```jinja2
+{{ icon('common/search') }}
+{{ icon('server/server', cls='menu-icon', size=16) }}
+{{ icon('user/user-round', size=20, title='User profile') }}
+```
+
+Rules:
+- pass either `category/name` or just `name` (fallback search in categories)
+- missing icon renders a small fallback marker instead of breaking template rendering
+
+## Full Lucide sync + semantic categories
+
+Generate full Lucide catalog (all icons + semantic folders):
+
+```bash
+python scripts/build_lucide_full_catalog.py
+```
+
+Output:
+- `assets/icons/lucide/all` - full Lucide set
+- `assets/icons/lucide/categories/*` - semantic groups
+- `assets/icons/lucide/full-icon-set.json` - index + metadata
+
+## Theme switch and custom colors
+
+UI has built-in light/dark toggle (`theme: light|dark` button in topbar).
+
+You can override colors from code before `ui.init()`:
+
+```html
+<script>
+  window.AdminUIFrameworkConfig = {
+    themeColors: {
+      accent: "#2e9fff",
+      accentSoft: "#d9f0ff",
+      bg: "#eef6ff",
+      text: "#1d2b42",
+      line: "#c1d8ef"
+    }
+  };
+</script>
+```
+
+Accepted keys map to CSS variables (camelCase -> kebab):
+- `accent` -> `--accent`
+- `accentSoft` -> `--accent-soft`
+- `bg` -> `--bg`
+- `text` -> `--text`
+- `line` -> `--line`

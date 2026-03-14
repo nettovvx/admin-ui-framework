@@ -1,66 +1,80 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}{{ ui_title or 'nettovvx Admin' }}{% endblock %}</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("admin-ui-theme");
+        var theme = saved || "light";
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (e) {
+        document.documentElement.setAttribute("data-theme", "light");
+      }
+    })();
+  </script>
+  <title>{% block title %}{{ ui_title or 'Admin UI Kit' }}{% endblock %}</title>
   <link rel="stylesheet" href="{{ assets_base_url | default('/assets') }}/styles.css">
   {% block head_extra %}{% endblock %}
 </head>
-<body data-page="{{ page_id | default('dashboard') }}">
-  <div class="bg-grid"></div>
-  <div class="bg-blur blur-a"></div>
-  <div class="bg-blur blur-b"></div>
+<body data-page="{{ page_id | default('dashboard') }}" data-role="{{ current_role | default('viewer') }}">
+  <div class="ambient-layer" aria-hidden="true">
+    <span class="ambient-orb orb-a"></span>
+    <span class="ambient-orb orb-b"></span>
+    <span class="ambient-orb orb-c"></span>
+    <span class="ambient-grid"></span>
+  </div>
 
-  <div class="layout">
-    <aside class="sidebar glass">
-      <div class="brand">
-        <div class="brand-logo">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M4 14c0-6 6-10 15-10-1 9-5 15-11 15-2.6 0-4-1.8-4-5z"></path>
-            <path d="M8 16c2-3 5-5 9-7"></path>
-          </svg>
+  <div class="layout-shell">
+    <aside class="sidebar glass reveal reveal-left">
+      <div class="brand-block">
+        <div class="brand-logo" aria-hidden="true">
+          {{ icon('common/sparkles', cls='brand-icon', size=20) }}
         </div>
         <div>
-          <h1>{{ brand_name | default('nettovvx') }}</h1>
-          <p>{{ brand_subtitle | default('Admin UI Starter') }}</p>
+          <h1>{{ brand_name | default('Admin UI Kit') }}</h1>
+          <p>{{ brand_subtitle | default('iOS style component demo') }}</p>
         </div>
       </div>
 
-      <nav class="menu">
+      <div class="role-switcher" data-code=".role-switcher">
+        <span class="muted-label">Role</span>
+        <div class="role-row">
+          {% for item in role_links | default([]) %}
+          <a href="{{ item.href }}" class="pill {% if item.active %}active{% endif %}">{{ item.label }}</a>
+          {% endfor %}
+        </div>
+      </div>
+
+      <nav class="menu" data-code=".menu-item">
         {% for item in nav_items | default([]) %}
         <a href="{{ item.href }}" class="menu-item {% if nav_section == item.id %}active{% endif %}">
-          {{ item.icon | safe }}
+          {{ icon(item.icon, cls='menu-icon', size=16) }}
           <span>{{ item.label }}</span>
+          <code>{{ item.code_name }}</code>
         </a>
         {% endfor %}
       </nav>
 
       <div class="sidebar-foot">
-        {% block sidebar_chips %}
-        <div class="chip" id="ui-chip-status">nettovvx UI: ready</div>
-        {% endblock %}
-
-        {% block sidebar_footer %}
-        {% if user_name %}
-        <div class="row actions-row">
-          <span class="sidebar-user">{{ user_name }}</span>
-          {% if logout_url %}
-          <a class="inline-action" href="{{ logout_url }}">Выйти</a>
-          {% endif %}
-        </div>
-        {% endif %}
-        {% endblock %}
+        <div class="chip" id="ui-chip-status">Demo ready</div>
+        <div class="chip">Current role: <strong>{{ current_role }}</strong></div>
       </div>
     </aside>
 
     <main class="content">
       {% block topbar %}
       {% if page_title %}
-      <section class="topbar glass">
+      <section class="topbar glass reveal reveal-up">
         <div>
           <h2>{{ page_title }}</h2>
           {% if page_description %}<p>{{ page_description }}</p>{% endif %}
+        </div>
+        <div class="topbar-tags">
+          <span class="tag">template: <code>{{ page_id }}</code></span>
+          <span class="tag">role: <code>{{ current_role }}</code></span>
+          <button id="btn-theme-toggle" class="theme-toggle" type="button">theme: light</button>
         </div>
       </section>
       {% endif %}
@@ -70,13 +84,20 @@
     </main>
   </div>
 
+  <script>
+    window.AdminUIAccess = {{ access | default({}) | tojson }};
+    window.AdminUIThemeColors = Object.assign({}, window.AdminUIThemeColors || {}, {{ theme_colors | default({}) | tojson }});
+    window.AdminUIFrameworkConfig = Object.assign({}, window.AdminUIFrameworkConfig || {}, {
+      role: "{{ current_role | default('viewer') }}"
+    });
+  </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.35.4/ace.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="{{ assets_base_url | default('/assets') }}/ui-framework.js"></script>
   <script>
     window.addEventListener("DOMContentLoaded", function () {
       if (!window.AdminUIFramework) return;
-      const config = window.AdminUIFrameworkConfig || {};
-      const ui = window.AdminUIFramework.create(config);
+      const ui = window.AdminUIFramework.create(window.AdminUIFrameworkConfig || {});
       window.AdminUIFrameworkInstance = ui;
       ui.init();
     });
